@@ -22,7 +22,7 @@ X-API-Key: your-api-key
 
 ### POST /extract
 
-Upload a document → Get **clean plain text** per page.
+Upload a document → Get **markdown content** per page.
 
 **Request:**
 ```bash
@@ -40,19 +40,19 @@ curl -X POST "https://doc-extraction-server.onrender.com/extract" \
   "pages": [
     {
       "page": 1,
-      "content": "Samuel & Nathanel,\n\nIt was great to see you on Friday, thank you for coming over. We are really excited at the prospect of working with you.\n\n1. Transaction Structure\n   Acquirer: EnterpriseJungle Inc\n   New Company: AlumnAI",
+      "content": "# Title\n\nDocument content in markdown format...\n\n## Section\n\nMore content here.",
       "content_length": 234
     }
   ],
-  "total_pages": 1
+  "total_pages": 1,
+  "input_tokens": 25000,
+  "output_tokens": 500
 }
 ```
 
 **Output Format:**
-- ✅ Clean plain text
-- ✅ Natural paragraphs
-- ✅ No markdown symbols (#, **, |, >, etc.)
-- ✅ Tables formatted as readable text
+- Markdown formatted text
+- Use a markdown renderer to display in your app
 
 ---
 
@@ -60,7 +60,7 @@ curl -X POST "https://doc-extraction-server.onrender.com/extract" \
 
 ### Install
 ```bash
-npx expo install expo-document-picker expo-file-system
+npx expo install expo-document-picker expo-file-system react-native-markdown-display
 ```
 
 ### Service (`services/documentExtractor.ts`)
@@ -74,7 +74,7 @@ const API_KEY = 'your-api-key';
 
 interface Page {
   page: number;
-  content: string;  // Plain text
+  content: string;  // Markdown content
   content_length: number;
 }
 
@@ -121,18 +121,23 @@ export async function extractDocument(fileUri: string): Promise<ExtractionResult
 }
 ```
 
-### Usage
+### Display with Markdown Renderer
 
-```typescript
-const doc = await pickDocument();
-if (!doc) return;
+```tsx
+import Markdown from 'react-native-markdown-display';
 
-const result = await extractDocument(doc.uri);
-
-// Each page has plain text content
-result.pages.forEach(page => {
-  console.log(`Page ${page.page}: ${page.content}`);
-});
+function DocumentViewer({ pages }) {
+  return (
+    <ScrollView>
+      {pages.map(page => (
+        <View key={page.page}>
+          <Text>Page {page.page}</Text>
+          <Markdown>{page.content}</Markdown>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
 ```
 
 ---
@@ -151,12 +156,3 @@ result.pages.forEach(page => {
 ## 📁 Supported Files
 
 `.pdf`, `.doc`, `.docx`, `.ppt`, `.pptx`, `.xls`, `.xlsx`, `.odt`, `.rtf`, `.txt`, `.png`, `.jpg`
-
----
-
-## 🔧 Other Endpoints
-
-| Endpoint | Description |
-|----------|-------------|
-| `GET /` | Health check |
-| `POST /extract/structured` | Returns JSON with typed elements |
