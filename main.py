@@ -63,6 +63,20 @@ SUPPORTED_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".webp"
 }
 
+# Custom prompt for clean plain text extraction (no markdown syntax)
+CLEAN_TEXT_PROMPT = """Extract ALL text content from this document page.
+
+Rules:
+- Return ONLY the plain text content, exactly as it appears
+- Do NOT use any markdown formatting (no #, *, **, >, |, ---, etc.)
+- Do NOT add headers with # symbols
+- Do NOT format tables with | pipes
+- Preserve the natural reading order and paragraph structure
+- Keep line breaks between paragraphs
+- For tables, present data in a readable format with spacing or colons
+- Remove any visual artifacts or page numbers if possible
+- Return clean, human-readable text only"""
+
 
 # Pydantic models for response
 class PageContent(BaseModel):
@@ -268,13 +282,14 @@ async def extract_document(
         model = os.getenv("MODEL", "gpt-4o-mini")
         concurrency = int(os.getenv("CONCURRENCY", "10"))
         
-        # Run zerox extraction
+        # Run zerox extraction with clean text prompt
         result = await zerox(
             file_path=file_to_process,
             model=model,
             cleanup=True,
             concurrency=concurrency,
-            maintain_format=False
+            maintain_format=False,
+            custom_system_prompt=CLEAN_TEXT_PROMPT
         )
         
         # Build response
