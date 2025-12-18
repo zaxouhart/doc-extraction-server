@@ -1,6 +1,6 @@
 # Document Extraction Server - API Documentation
 
-API reference for integrating with your Expo mobile app.
+Extract text from documents (PDF, DOCX, PPTX, XLSX, etc.) via OCR.
 
 ---
 
@@ -12,7 +12,6 @@ https://doc-extraction-server.onrender.com
 ```
 
 ### Authentication
-All endpoints require an API key header:
 ```
 X-API-Key: your-api-key
 ```
@@ -23,7 +22,7 @@ X-API-Key: your-api-key
 
 ### POST /extract
 
-Upload a document and receive **markdown content** per page.
+Upload a document → Get **clean plain text** per page.
 
 **Request:**
 ```bash
@@ -41,39 +40,30 @@ curl -X POST "https://doc-extraction-server.onrender.com/extract" \
   "pages": [
     {
       "page": 1,
-      "content": "# Title\n\nDocument content in **markdown** format...",
-      "content_length": 1234
-    },
-    {
-      "page": 2,
-      "content": "## Chapter 2\n\nMore content here...",
-      "content_length": 567
+      "content": "Samuel & Nathanel,\n\nIt was great to see you on Friday, thank you for coming over. We are really excited at the prospect of working with you.\n\n1. Transaction Structure\n   Acquirer: EnterpriseJungle Inc\n   New Company: AlumnAI",
+      "content_length": 234
     }
   ],
-  "total_pages": 2,
-  "input_tokens": 25000,
-  "output_tokens": 500
+  "total_pages": 1
 }
 ```
 
-**Key fields:**
-- `pages[].content` - Markdown string for each page
-- `pages[].page` - Page number (1-indexed)
-- `total_pages` - Total number of pages
+**Output Format:**
+- ✅ Clean plain text
+- ✅ Natural paragraphs
+- ✅ No markdown symbols (#, **, |, >, etc.)
+- ✅ Tables formatted as readable text
 
 ---
 
 ## 📱 Expo Integration
 
-### 1. Install Dependencies
-
+### Install
 ```bash
 npx expo install expo-document-picker expo-file-system
 ```
 
-### 2. Create API Service
-
-Create `services/documentExtractor.ts`:
+### Service (`services/documentExtractor.ts`)
 
 ```typescript
 import * as FileSystem from 'expo-file-system';
@@ -82,10 +72,9 @@ import * as DocumentPicker from 'expo-document-picker';
 const API_URL = 'https://doc-extraction-server.onrender.com';
 const API_KEY = 'your-api-key';
 
-// Types
 interface Page {
   page: number;
-  content: string;  // Markdown string
+  content: string;  // Plain text
   content_length: number;
 }
 
@@ -95,33 +84,22 @@ interface ExtractionResult {
   completion_time_ms: number;
   pages: Page[];
   total_pages: number;
-  input_tokens: number;
-  output_tokens: number;
 }
 
-// Pick a document
 export async function pickDocument() {
   const result = await DocumentPicker.getDocumentAsync({
     type: [
       'application/pdf',
-      'application/msword',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.ms-powerpoint',
       'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'application/vnd.ms-excel',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ],
     copyToCacheDirectory: true,
   });
 
-  if (result.canceled) {
-    return null;
-  }
-
-  return result.assets[0];
+  return result.canceled ? null : result.assets[0];
 }
 
-// Extract document - returns markdown per page
 export async function extractDocument(fileUri: string): Promise<ExtractionResult> {
   const response = await FileSystem.uploadAsync(
     `${API_URL}/extract`,
@@ -130,9 +108,7 @@ export async function extractDocument(fileUri: string): Promise<ExtractionResult
       httpMethod: 'POST',
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
-      headers: {
-        'X-API-Key': API_KEY,
-      },
+      headers: { 'X-API-Key': API_KEY },
     }
   );
 
@@ -145,67 +121,36 @@ export async function extractDocument(fileUri: string): Promise<ExtractionResult
 }
 ```
 
-### 3. Usage Example
+### Usage
 
 ```typescript
-import { pickDocument, extractDocument } from './services/documentExtractor';
+const doc = await pickDocument();
+if (!doc) return;
 
-async function handleExtract() {
-  // 1. Pick document
-  const doc = await pickDocument();
-  if (!doc) return;
+const result = await extractDocument(doc.uri);
 
-  // 2. Extract content
-  const result = await extractDocument(doc.uri);
-
-  // 3. Access markdown pages
-  result.pages.forEach(page => {
-    console.log(`Page ${page.page}:`);
-    console.log(page.content);  // This is markdown
-  });
-
-  // Or combine all pages
-  const allContent = result.pages.map(p => p.content).join('\n\n---\n\n');
-}
-```
-
-### 4. Display Markdown
-
-Use `react-native-markdown-display` to render the markdown:
-
-```bash
-npm install react-native-markdown-display
-```
-
-```tsx
-import Markdown from 'react-native-markdown-display';
-
-function DocumentViewer({ content }: { content: string }) {
-  return <Markdown>{content}</Markdown>;
-}
+// Each page has plain text content
+result.pages.forEach(page => {
+  console.log(`Page ${page.page}: ${page.content}`);
+});
 ```
 
 ---
 
-## ⚠️ Error Responses
+## ⚠️ Errors
 
-| Status | Error | Description |
-|--------|-------|-------------|
-| 400 | Unsupported file type | File extension not supported |
-| 401 | Missing API key | X-API-Key header not provided |
-| 403 | Invalid API key | API key not valid |
-| 500 | Extraction failed | Processing error |
+| Status | Error |
+|--------|-------|
+| 400 | Unsupported file type |
+| 401 | Missing API key |
+| 403 | Invalid API key |
+| 500 | Extraction failed |
 
 ---
 
-## 📁 Supported File Types
+## 📁 Supported Files
 
-| Category | Extensions |
-|----------|------------|
-| Documents | `.pdf`, `.doc`, `.docx`, `.odt`, `.rtf`, `.txt` |
-| Presentations | `.ppt`, `.pptx`, `.odp` |
-| Spreadsheets | `.xls`, `.xlsx`, `.ods`, `.csv` |
-| Images | `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`, `.webp` |
+`.pdf`, `.doc`, `.docx`, `.ppt`, `.pptx`, `.xls`, `.xlsx`, `.odt`, `.rtf`, `.txt`, `.png`, `.jpg`
 
 ---
 
@@ -213,5 +158,5 @@ function DocumentViewer({ content }: { content: string }) {
 
 | Endpoint | Description |
 |----------|-------------|
-| `GET /` | Health check (no auth required) |
-| `POST /extract/structured` | Returns structured JSON instead of markdown (optional) |
+| `GET /` | Health check |
+| `POST /extract/structured` | Returns JSON with typed elements |
