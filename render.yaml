@@ -1,0 +1,22 @@
+# Render Blueprint - https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: doc-extraction-server
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon  # or frankfurt, singapore, ohio
+    plan: starter  # starter, standard, or pro (need more RAM for large docs)
+    
+    # Health check
+    healthCheckPath: /
+    
+    # Environment variables (set these in Render dashboard for secrets)
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false  # Set manually in dashboard
+      - key: API_KEYS
+        sync: false  # Set manually in dashboard
+      - key: MODEL
+        value: gpt-5-nano
+      - key: CONCURRENCY
+        value: 30
