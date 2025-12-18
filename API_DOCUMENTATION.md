@@ -1,6 +1,6 @@
 # Document Extraction Server - API Documentation
 
-Complete API reference for integrating the document extraction server with your Expo mobile app.
+API reference for integrating with your Expo mobile app.
 
 ---
 
@@ -8,47 +8,29 @@ Complete API reference for integrating the document extraction server with your 
 
 ### Base URL
 ```
-http://your-server-ip:8000
+https://doc-extraction-server.onrender.com
 ```
 
 ### Authentication
-All extraction endpoints require an API key in the header:
+All endpoints require an API key header:
 ```
-X-API-Key: your-api-key-here
-```
-
----
-
-## 📋 Endpoints
-
-### Health Check
-```http
-GET /
-```
-No authentication required. Use to check if server is running.
-
-**Response:**
-```json
-{"status": "ok", "message": "Document Extraction Server is running"}
+X-API-Key: your-api-key
 ```
 
 ---
 
-### Extract Document (Markdown)
-```http
-POST /extract
+## 📋 Main Endpoint
+
+### POST /extract
+
+Upload a document and receive **markdown content** per page.
+
+**Request:**
+```bash
+curl -X POST "https://doc-extraction-server.onrender.com/extract" \
+  -H "X-API-Key: your-api-key" \
+  -F "file=@document.pdf"
 ```
-Extracts document content and returns **markdown**.
-
-**Headers:**
-| Header | Value |
-|--------|-------|
-| `X-API-Key` | Your API key |
-
-**Body:** `multipart/form-data`
-| Field | Type | Description |
-|-------|------|-------------|
-| `file` | File | Document to extract |
 
 **Response:**
 ```json
@@ -59,58 +41,25 @@ Extracts document content and returns **markdown**.
   "pages": [
     {
       "page": 1,
-      "content": "# Title\n\nDocument content in markdown...",
+      "content": "# Title\n\nDocument content in **markdown** format...",
       "content_length": 1234
+    },
+    {
+      "page": 2,
+      "content": "## Chapter 2\n\nMore content here...",
+      "content_length": 567
     }
   ],
-  "total_pages": 5,
+  "total_pages": 2,
   "input_tokens": 25000,
   "output_tokens": 500
 }
 ```
 
----
-
-### Extract Document (Structured JSON)
-```http
-POST /extract/structured
-```
-Extracts document content and returns **structured JSON** with typed elements.
-
-**Response:**
-```json
-{
-  "success": true,
-  "file_name": "document",
-  "completion_time_ms": 5432.5,
-  "pages": [
-    {
-      "page": 1,
-      "elements": [
-        {"type": "heading", "level": 1, "text": "Title"},
-        {"type": "paragraph", "text": "Some content..."},
-        {"type": "table", "headers": ["Col1", "Col2"], "rows": [["A", "B"]]},
-        {"type": "list", "style": "bullet", "items": ["Item 1", "Item 2"]}
-      ],
-      "raw_json": "..."
-    }
-  ],
-  "total_pages": 1,
-  "input_tokens": 25000,
-  "output_tokens": 600
-}
-```
-
-**Element Types:**
-| Type | Fields |
-|------|--------|
-| `heading` | `level` (1-6), `text` |
-| `paragraph` | `text` |
-| `table` | `headers`, `rows` |
-| `list` | `style` (bullet/numbered), `items` |
-| `image` | `caption` |
-| `quote` | `text` |
-| `code` | `language`, `content` |
+**Key fields:**
+- `pages[].content` - Markdown string for each page
+- `pages[].page` - Page number (1-indexed)
+- `total_pages` - Total number of pages
 
 ---
 
@@ -130,13 +79,13 @@ Create `services/documentExtractor.ts`:
 import * as FileSystem from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 
-const API_URL = 'http://your-server-ip:8000';
-const API_KEY = 'your-api-key-here';
+const API_URL = 'https://doc-extraction-server.onrender.com';
+const API_KEY = 'your-api-key';
 
 // Types
 interface Page {
   page: number;
-  content: string;
+  content: string;  // Markdown string
   content_length: number;
 }
 
@@ -145,27 +94,6 @@ interface ExtractionResult {
   file_name: string;
   completion_time_ms: number;
   pages: Page[];
-  total_pages: number;
-  input_tokens: number;
-  output_tokens: number;
-}
-
-interface StructuredElement {
-  type: 'heading' | 'paragraph' | 'table' | 'list' | 'image' | 'quote' | 'code';
-  [key: string]: any;
-}
-
-interface StructuredPage {
-  page: number;
-  elements: StructuredElement[];
-  raw_json: string;
-}
-
-interface StructuredExtractionResult {
-  success: boolean;
-  file_name: string;
-  completion_time_ms: number;
-  pages: StructuredPage[];
   total_pages: number;
   input_tokens: number;
   output_tokens: number;
@@ -193,8 +121,8 @@ export async function pickDocument() {
   return result.assets[0];
 }
 
-// Extract document to markdown
-export async function extractDocument(fileUri: string, fileName: string): Promise<ExtractionResult> {
+// Extract document - returns markdown per page
+export async function extractDocument(fileUri: string): Promise<ExtractionResult> {
   const response = await FileSystem.uploadAsync(
     `${API_URL}/extract`,
     fileUri,
@@ -202,31 +130,6 @@ export async function extractDocument(fileUri: string, fileName: string): Promis
       httpMethod: 'POST',
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
-      parameters: {},
-      headers: {
-        'X-API-Key': API_KEY,
-      },
-    }
-  );
-
-  if (response.status !== 200) {
-    const error = JSON.parse(response.body);
-    throw new Error(error.detail?.error || 'Extraction failed');
-  }
-
-  return JSON.parse(response.body);
-}
-
-// Extract document to structured JSON
-export async function extractDocumentStructured(fileUri: string, fileName: string): Promise<StructuredExtractionResult> {
-  const response = await FileSystem.uploadAsync(
-    `${API_URL}/extract/structured`,
-    fileUri,
-    {
-      httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
-      fieldName: 'file',
-      parameters: {},
       headers: {
         'X-API-Key': API_KEY,
       },
@@ -242,56 +145,43 @@ export async function extractDocumentStructured(fileUri: string, fileName: strin
 }
 ```
 
-### 3. Use in Component
+### 3. Usage Example
+
+```typescript
+import { pickDocument, extractDocument } from './services/documentExtractor';
+
+async function handleExtract() {
+  // 1. Pick document
+  const doc = await pickDocument();
+  if (!doc) return;
+
+  // 2. Extract content
+  const result = await extractDocument(doc.uri);
+
+  // 3. Access markdown pages
+  result.pages.forEach(page => {
+    console.log(`Page ${page.page}:`);
+    console.log(page.content);  // This is markdown
+  });
+
+  // Or combine all pages
+  const allContent = result.pages.map(p => p.content).join('\n\n---\n\n');
+}
+```
+
+### 4. Display Markdown
+
+Use `react-native-markdown-display` to render the markdown:
+
+```bash
+npm install react-native-markdown-display
+```
 
 ```tsx
-import React, { useState } from 'react';
-import { View, Button, Text, ActivityIndicator, ScrollView } from 'react-native';
-import { pickDocument, extractDocument } from '../services/documentExtractor';
+import Markdown from 'react-native-markdown-display';
 
-export default function DocumentScreen() {
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleExtract = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      // 1. Pick document
-      const doc = await pickDocument();
-      if (!doc) return;
-      
-      // 2. Extract content
-      const extraction = await extractDocument(doc.uri, doc.name);
-      
-      // 3. Combine all pages
-      const content = extraction.pages.map(p => p.content).join('\n\n---\n\n');
-      setResult(content);
-      
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <View style={{ flex: 1, padding: 20 }}>
-      <Button title="Select & Extract Document" onPress={handleExtract} />
-      
-      {loading && <ActivityIndicator size="large" style={{ marginTop: 20 }} />}
-      
-      {error && <Text style={{ color: 'red', marginTop: 20 }}>{error}</Text>}
-      
-      {result && (
-        <ScrollView style={{ marginTop: 20 }}>
-          <Text>{result}</Text>
-        </ScrollView>
-      )}
-    </View>
-  );
+function DocumentViewer({ content }: { content: string }) {
+  return <Markdown>{content}</Markdown>;
 }
 ```
 
@@ -306,17 +196,6 @@ export default function DocumentScreen() {
 | 403 | Invalid API key | API key not valid |
 | 500 | Extraction failed | Processing error |
 
-**Error Response Format:**
-```json
-{
-  "detail": {
-    "success": false,
-    "error": "Error type",
-    "detail": "Detailed message"
-  }
-}
-```
-
 ---
 
 ## 📁 Supported File Types
@@ -330,36 +209,9 @@ export default function DocumentScreen() {
 
 ---
 
-## ⚙️ Server Configuration
+## 🔧 Other Endpoints
 
-**Environment Variables (.env):**
-```bash
-# Required: OpenAI API key for vision model
-OPENAI_API_KEY=sk-your-openai-key
-
-# Optional: Vision model (default: gpt-4o-mini)
-MODEL=gpt-4o-mini
-
-# Optional: Pages processed concurrently (default: 10)
-CONCURRENCY=30
-
-# Optional: API keys for authentication (comma-separated)
-API_KEYS=key1,key2,key3
-```
-
----
-
-## 🔧 Running the Server
-
-```bash
-cd doc-extraction-server
-source venv/bin/activate
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-**For production with ngrok:**
-```bash
-ngrok http 8000
-```
-
-Then use the ngrok URL in your Expo app.
+| Endpoint | Description |
+|----------|-------------|
+| `GET /` | Health check (no auth required) |
+| `POST /extract/structured` | Returns structured JSON instead of markdown (optional) |
